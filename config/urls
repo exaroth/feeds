@@ -8,7 +8,7 @@
 "query:Github Issues:tags # \"gh\" and age < 14"
 
 https://feeds.feedburner.com/ign/reviews "~IGN"
-https://mshibanami.github.io/GitHubTrendingRSS/weekly/all.xml "Weekly trending"
+https://mshibanami.github.io/GitHubTrendingRSS/weekly/all.xml "~Weekly trending"
 https://quiverlauncher.com/feed.xml "~Quiver"
 https://standardebooks.org/feeds/rss/new-releases "~Standard E-Books"
 
