@@ -1,4 +1,39 @@
-<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Dev</title><link>https://konrad.website/feeds/</link><description></description><item><title>Beyond CPU Utilization: Using PSI to Diagnose Kubernetes Resource Contention</title><link>https://kubernetes.io/blog/2026/12/01/using-psi-to-diagnose-kubernetes-resource-contention/</link><author></author><category>dev</category><pubDate>Tue, 1 Dec 2026 18:00:00 +0000</pubDate><source url="https://kubernetes.io/">Kubernetes Blog</source><content:encoded><![CDATA[I work on latency-sensitive AI inference services, where understanding why
+<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Dev</title><link>https://konrad.website/feeds/</link><description></description><item><title>Kueue Now Works with Karpenter: Capacity-Aware Admission with CapacityBuffers</title><link>https://kubernetes.io/blog/2026/12/08/kueue-karpenter-capacitybuffers/</link><author></author><category>dev</category><pubDate>Tue, 8 Dec 2026 18:00:00 +0000</pubDate><source url="https://kubernetes.io/">Kubernetes Blog</source><content:encoded><![CDATA[Many teams run batch and AI/ML workloads on clusters that grow and shrink with demand.
+Kueue decides when those workloads can start,
+and an autoscaler such as Karpenter adds the nodes they need.
+Until now, Kueue could admit a job before Karpenter had the nodes for it, because Kueue had no way to ask Karpenter for capacity and wait until it was ready.Kueue v0.21 adds a CapacityBuffer admission check, an alpha feature that closes this gap.
+Kueue now asks the autoscaler for capacity through the
+CapacityBuffer API,
+which Karpenter supports, and admits a workload only after Karpenter reports that it has room for it.Kueue admits a workload when its ClusterQueue has enough quota for it.
+Quota is a budget: it says how much CPU, GPUs, or other resources a team may use, not how many nodes exist right now.
+On a cluster that scales with demand, the nodes for that quota may not exist yet.
+For example, a team can have quota for 16 GPUs while the cluster has no GPU nodes at all, because they are only added when needed.When Kueue admits such a workload, the job starts and creates its Pods, but there is nowhere to run them yet.
+The Pods stay  until the new nodes are ready, and while they wait, the workload holds quota that other workloads in the queue could have used.
+For a distributed training job, whose workers only make progress together, it is worse: the workers that start first sit idle on expensive accelerators until the nodes for the other workers are ready.Kueue already solves this for Cluster Autoscaler
+with the ProvisioningRequest admission check:
+Kueue asks Cluster Autoscaler for the capacity and admits the workload once it is provisioned.
+Karpenter does not implement ProvisioningRequest, so clusters that use Karpenter had no way to make Kueue wait for capacity.
+The CapacityBuffer admission check brings the same idea to Karpenter.A CapacityBuffer asks an autoscaler to keep room in the cluster for a number of Pods with a given shape.
+The CapacityBuffer admission check uses it to make Kueue wait for capacity:Kueue reserves quota for the workload, as usual.Kueue creates a CapacityBuffer for the workload's Pods.Karpenter sees the CapacityBuffer and tries to make room for the Pods, adding nodes if needed.Once Karpenter reports that the buffer has room, Kueue admits the workload, and the job starts on that capacity.
+If the capacity does not arrive before the configured timeout, Kueue releases the quota so other workloads can use it,
+puts the workload back in the queue, and tries again later.You need Kueue v0.21 or later, with the alpha APIs installed and the  feature gate
+enabled,
+and Karpenter v1.14 or later, with its alpha feature gate enabled.The setup is small. A CapacityBufferConfig says which resources need capacity first and how long to wait for it: is optional. If it is unset, Kueue waits for the capacity without a limit.
+Set it long enough to cover how long new nodes take to start in your cluster.An AdmissionCheck with the kueue.x-k8s.io/capacity-buffer controller refers to it, and a ClusterQueue lists that AdmissionCheck.
+From then on, Kueue waits for Karpenter's capacity before it admits workloads that request GPUs from that ClusterQueue.
+The documentation has the complete setup and an example Job.The CapacityBuffer admission check is alpha, and the documentation lists its current limitations.
+Upstream work on CapacityBuffers would improve the integration:Today, Kueue deletes a workload's CapacityBuffer once the workload's Pods are created.
+Capped CapacityBuffers would let the autoscaler count the workload's own Pods against the buffer,
+so Kueue could keep the buffer for as long as the workload runs.Each autoscaler currently reports CapacityBuffer status in its own way, and Karpenter's can say that a buffer has room while its new nodes are still starting.
+A common status condition across autoscalers would report capacity only on nodes that are ready to run Pods,
+so Kueue could read the same signal from any autoscaler that implements CapacityBuffers.Karpenter does not yet report whether missing capacity is only temporarily unavailable or cannot be provisioned at all,
+so Kueue cannot decide whether a workload should keep waiting or be rejected, and waits until the timeout.
+A signal for capacity that cannot be provisioned would let Kueue reject such workloads instead of waiting.The design is described in KEP-5133.
+If you try the feature, feedback is very welcome, whether it works well for you or you run into problems.
+You can share it in the Kueue
+or Karpenter repositories,
+or in the #wg-batch
+or #karpenter channels on Kubernetes Slack.]]></content:encoded></item><item><title>Python 3.15.3 and 3.14.11 are out</title><link>https://blog.python.org/2026/12/python-3153-31411/</link><author>Hugo van Kemenade</author><category>dev</category><pubDate>Tue, 8 Dec 2026 00:00:00 +0000</pubDate><source url="https://blog.python.org/">Python official news</source><content:encoded><![CDATA[]]></content:encoded></item><item><title>CPython 3.14.11</title><link>https://www.python.org/downloads/release/python-31411/</link><author>Brian Skinn</author><category>Python releases</category><category>dev</category><pubDate>Tue, 8 Dec 2026 00:00:00 +0000</pubDate><source url="https://github.com/bskinn/cpython-release-feed">CPython Release Downloads</source><content:encoded><![CDATA[]]></content:encoded></item><item><title>CPython 3.15.3</title><link>https://www.python.org/downloads/release/python-3153/</link><author>Brian Skinn</author><category>Python releases</category><category>dev</category><pubDate>Tue, 8 Dec 2026 00:00:00 +0000</pubDate><source url="https://github.com/bskinn/cpython-release-feed">CPython Release Downloads</source><content:encoded><![CDATA[]]></content:encoded></item><item><title>Beyond CPU Utilization: Using PSI to Diagnose Kubernetes Resource Contention</title><link>https://kubernetes.io/blog/2026/12/01/using-psi-to-diagnose-kubernetes-resource-contention/</link><author></author><category>dev</category><pubDate>Tue, 1 Dec 2026 18:00:00 +0000</pubDate><source url="https://kubernetes.io/">Kubernetes Blog</source><content:encoded><![CDATA[I work on latency-sensitive AI inference services, where understanding why
 requests slow down matters. CPU utilization is one of the first things I check
 when investigating performance issues. But it doesn't tell me whether workloads
 are waiting for CPU time.That distinction made me interested in Linux Pressure Stall Information (PSI).
@@ -145,128 +180,4 @@ Special Interest Groups (SIGs) that align
 with your interests.If you don't know where to start, join our monthly
 New Contributor Orientations where we teach the
 community how the project is structured, and we'll guide you on how to make your first contribution
-to the project.]]></content:encoded></item><item><title>Scheduling the removal of the kube-proxy IPVS backend</title><link>https://kubernetes.io/blog/2026/11/16/ipvs-removal/</link><author></author><category>dev</category><pubDate>Mon, 16 Nov 2026 18:35:00 +0000</pubDate><source url="https://kubernetes.io/">Kubernetes Blog</source><content:encoded><![CDATA[The  backend for kube-proxy was an experiment in providing a
-service proxy implementation with better performance than the
- backend. While it succeeded in that goal, the kernel IPVS
-API has turned out to be a bad match for the Kubernetes Services API,
-and the  backend was never able to implement all of the edge
-cases of Kubernetes Service functionality correctly.In Kubernetes 1.29, the project introduced the  backend for
-kube-proxy, which became GA in 1.33. Part of the plan behind adding
-the  backend was the idea that it would eventually replace
-both the  and  backends. Because the  backend in
-particular is complex, not 100% feature complete, and architecturally
-quite different from the other two backends (and thus more work to
-maintain), Kubernetes SIG Network decided to officially deprecate it
-as of Kubernetes 1.35. Although it currently remains available in
-kube-proxy (with a warning about its deprecation), we (Kubernetes SIG
-Network) now plan to remove it in Kubernetes 1.40. All  users
-should therefore be planning to migrate to either the  or
- backends.Why was the  backend written?The  backend was originally designed to fix two different kinds
-of performance problems in the  backend:First,  had problems with  latency (the speed
-at which clients could establish new connections to services),
-because kube-proxy would write a separate iptables rule to match
-each service IP, so every new connection would need to be matched
-against a long series of rules that was  in the number of
-services in the cluster.Second, it had an even larger problem with  latency
-(the speed at which kube-proxy could process changes to services and
-endpoints and update the data plane rules), because kube-proxy would
-rewrite the entire iptables ruleset every time any service or
-endpoint changed. While the list of rules itself was only 
-in the total number of endpoints, the amount of time, RAM, and CPU
-that it took to process the updated ruleset grew faster than that.
-In very large clusters, kube-proxy would use 100% of one CPU all the
-time just to process iptables updates. (In fact, the control plane
-scaling problem was bad enough that for most users it was not even
-possible to grow the cluster to the size where the data plane
-scaling problem became noticeable.)The  backend solved both of these scaling problems. The data
-plane problem was solved mostly automatically, because the kernel IPVS
-subsystem uses hash tables rather than linear lookup. The
-control-plane problem was solved by  rewriting the entire
-ruleset on every update. (The kernel IPVS API doesn’t have a way of
-doing batch updates anyway, so this was essentially forced.)Why is the  backend now being deprecated?Almost from the start, the  backend also had problems.The first version didn’t have 100% compatibility with the 
-backend, but it was assumed that this would be fixed over time.
-Unfortunately, the original authors moved on to other things outside
-the Kubernetes ecosystem (as inevitably sometimes happens in open
-source), and it took a while to find new people interested in
-maintaining the code.Meanwhile, as people began using the  backend in larger and
-larger clusters, its own scaling problems started to emerge. In
-particular, the lack of batch update operations in the IPVS API meant
-that while the  backend was faster than  when making a
-few small changes, it was potentially slower when making a large
-number of changes at once. And because the IPVS API is fairly limited
-in what it can do, kube-proxy's  backend needed to fall back to
-using iptables to implement various features of Kubernetes Services
-beyond basic "load balancing", making it run into some of the same
-scaling problems the  backend has. While the  backend
-tried to mitigate this by using  for some of its rules, this
-again ran into the problem of not having a batch update API.
-Additionally, the fact that the  backend uses iptables means
-that it has the same long-term support problem as the 
-backend: Red Hat's plan to remove the iptables API entirely from Red
-Hat Enterprise Linux means the  kube-proxy backend will also no
-longer be available to Kubernetes users on RHEL.What about IPVS schedulers?Beyond performance, the other reason some users were excited about the
- backend was the ability to pick from among various IPVS
-"schedulers" for distributing traffic to endpoints, rather than
-relying on the simple random selection used by  (and
-).Unfortunately, the way IPVS is used by kube-proxy prevents it from
-being able to use most of the IPVS schedulers in a  way. The
-problem is that kube-proxy is a distributed service that runs on all
-nodes in the cluster, but the kube-proxy processes on different nodes
-do not share their IPVS scheduler state, so each node picks endpoints
-without knowing what is happening with clients on any other node. Even
-the schedulers that are designed to work in a distributed way
-generally don't work better than random selection in the context of
-kube-proxy. For example, the  scheduler uses Maglev Hashing to
-select endpoints, which theoretically allows for extremely efficient
-distributed load balancing. But that efficiency is only in the context
-of a specific sort of two-layer load-balancer design, and kube-proxy
-does not have the right architecture to be able to act as  of
-the two layers in that design.If you are running Kubernetes 1.36 or later, and your nodes are
-running a Linux distribution with kernel 5.13 or later, and you use
-the  proxy mode, then Kubernetes recommends switching to the
- mode of kube-proxy. (Although the  backend is GA
-—and fully usable—as of Kubernetes 1.33, there have been some
-performance- and scaling-related fixes since then that that weren't
-backported to releases earlier than 1.36.)The  backend is fully supported, feature-complete, and even
-has  better performance than :(Taller bars represent longer latency. The "p50" group is the average
-connection establishment latency. Note that even the largest numbers
-in this graph are quite tiny; the point is not to claim that
- is (noticeably) faster than , just to show that,
-unlike , it's not .)Switching is as easy as changing the kube-proxy configuration and
-restarting kube-proxy. For example, in clusters deployed via kubeadm,
-change  to  in the  ConfigMap
-and then restart the kube-proxy pods, as described in the
-documentation on reconfiguring a kubeadm cluster. (If you are
-overriding other -specific kube-proxy configuration, you will
-also need to change those options to the corresponding 
-ones.)Switching to : "It's Not As Slow As You Think!"If you can't switch to , either because you are on an older
-version of Kubernetes, or because your cluster runs on an older Linux
-distribution that isn't new enough to support the  backend,
-you may be able to just switch to the  backend, which has
-improved greatly since the original creation of the  backend in
-2017:The generated ruleset has been optimized to remove redundant and
-irrelevant rules (#57461, #60306, #96959, #108251), reducing
-data plane latency.The code that generates the ruleset has been optimized to do fewer
-allocations, and to avoid unnecessarily recomputing the same
-information multiple times (#65755, #65902, #67948, #85617,
-#90103, #97238), reducing CPU and memory usage when resyncing.Rather than doing “check the current state of the rules, then update
-them to the new state”,  kube-proxy now does “assume the
-current state is correct, update to the new state based on that
-assumption, and only explicitly check the current state if that
-update fails”. This greatly improves the resyncing speed, because it
-turns out that even  the iptables ruleset is extremely slow
-in large clusters (#81517, #110334, #114181).To the extent possible within the constraints of the iptables APIs,
-kube-proxy’s iptables backend now only updates iptables rules for
-services/endpoints that have changed since the last sync, rather
-than rewriting the entire ruleset every time (#110268 /
-KEP-3453).The net result of this is that the  backend of 2026, while
-still not as good as the  backend, is at least  better
-than the  backend of 2017 was, and many people who found
- unusable in the past would not have problems with it now.As with switching to , switching to  is mostly
-just a matter of updating your kube-proxy configuration, although for
-technical reasons, in this case we recommend that you reboot each node
-after changing the kube-proxy configuration, rather than merely
-restarting kube-proxy.KEP-5495 gives the full timeline and plan for kube-proxy IPVS
-deprecation.]]></content:encoded></item><item><title>XTM Transifex sponsors Python’s documentation translations</title><link>https://blog.python.org/2026/11/transifex-sponsors-python-docs/</link><author>Stan Ulbrych</author><category>dev</category><pubDate>Mon, 16 Nov 2026 00:00:00 +0000</pubDate><source url="https://blog.python.org/">Python official news</source><content:encoded><![CDATA[XTM Transifex is supporting Python’s documentation translation teams with a year of free access to its Growth plan.]]></content:encoded></item><item><title>Enabling the parallel frontend on nightly</title><link>https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/</link><author>Jakub Beránek</author><category>dev</category><pubDate>Mon, 16 Nov 2026 00:00:00 +0000</pubDate><source url="https://blog.rust-lang.org/">Rust Blog</source><content:encoded><![CDATA[TL;DR: We are enabling the parallel frontend of the Rust compiler on nightly by default,
-to find remaining issues in preparation for its stabilization.The Rust compiler has been using multiple threads to compile code in its "backend" part (using LLVM) for a long time. However, its "frontend" part (which includes type checking and borrow checking) has been executing sequentially, on a single thread, which of course limits the performance of the compiler. If you are interested in a more in-depth explanation of parallelism in the Rust compiler, see this previous post.The compiler frontend actually had support for running in parallel for a long time, but it was not enabled by default due to various issues. Three years ago, we made it possible to opt into the parallel frontend on the nightly channel, with the plan to stabilize it in 2024. Clearly, we did not achieve that goal, but work on the parallel frontend was still slowly progressing in the meantime.Last year, Vadim Petrochenkov, together with several other contributors, started a coordinated effort to finally get the parallel frontend over the finish line. Since then, many long-standing issues were fixed, and its performance was improved. Now we are at a point where we would like to make it widely available. But before that, we want to find out if people encounter issues with it in the wild, which is why we are enabling it by default only on the nightly channel. Once we will be confident enough that it is working well, we want to stabilize it.The parallel frontend has been enabled on the nightly channel by default since .The primary benefit of enabling the parallel frontend is, of course, faster compilation of Rust programs.We benchmarked the parallel frontend in our benchmark suite, which measures the duration to compile the  crate in a crate graph. As usual, the results were varied. In some benchmarks, the parallel frontend barely helped. In others, for example when performing a  of the ,  or  crates, the compilation was almost three times faster, using 8 threads.In the table below, you can find the aggregated wall-time mean change for the real-world benchmarks in our suite, when building a single crate from scratch across several configurations, compared to the same build using a sequential frontend.Frontend threads / ProfileIt is clear that the parallelization is not perfect, and we definitely plan to invest more effort into improving its performance. Nevertheless, with 8 threads, it can make the end-to-end compilation time of  ~2x faster for several crates that we tested, which is still quite an improvement.The performance benefits for incremental rebuilds are much more modest, and also very hard to compare, because the performance of rebuilds depends on what was changed and how were the codegen units laid out. In our benchmark suite, we saw a mean improvement of 3-5% for incremental rebuilds. But we currently do not have great benchmarks for this use-case, so your results might vary.We can also zoom in on an individual crate. Here is a chart of how the wall-time scales when compiling the  crate, for a full non-incremental build (), full incremental build () and an incremental rebuild () across several build configurations:What is interesting to note is that enabling the parallel frontend can actually also make the backend faster, for reasons explained here.It is important to note that all benchmark results presented above measured only the compilation of a single crate. When compiling a whole crate graph, your CPU cores might already be saturated because of backend (LLVM) parallelism or by Cargo compiling multiple crates in parallel. So the final performance effect will vary heavily based on the workload that you are running, and on the number of cores that you have available.We also benchmarked  end-to-end (checking the whole crate graph) on the  crate itself on a machine with 8 CPU cores. With 8 threads, it resulted in a ~15% end-to-end improvement:36.7s with 1 frontend thread35.1s with 2 frontend threads31.9s with 4 frontend threads30.8s with 8 frontend threadsAs can be seen from the results above, when the CPU cores are already saturated with parallel crate compilation and LLVM, the positive effect of the parallel frontend is reduced.At the start, the nightly toolchain will default to the parallel frontend using only  threads. This is a conservative choice that should still allow us to find potential issues while not increasing memory usage a lot at the same time.If you want to test out the performance with different thread counts, you can override the number of threads used for the frontend using the  compiler flag. It can be specified either in the  environment variable, or you can put it into a  file:Currently, the performance of the parallel frontend will likely not scale very well above ~8 threads, but you can try it on your workload to test what happens. Note that using higher thread counts will likely lead to higher memory usage of the compiler, and in extreme cases it might cause you to run out of memory.
-Limitations and known issuesDue to the used parallelism, the produced order of diagnostics might not be deterministic when using the parallel frontend.In some situations, the generated binary might also not be reproducible, though we currently consider these cases bugs, and we would like to identify them and fix them.There are currently some known issues related to the reproducibility of the Rust compiler when using the parallel frontend, which are being worked on.To reiterate: this is only being enabled on nightly for now. If you are using the stable toolchain, you will still be using the sequential frontend by default.If you want to disable the parallel frontend on the nightly channel, pass -Zunstable-options --jobs-frontend=1 to , either via the  environment variable, or with the  configuration file:If you have to do this for some reason, please do tell us why on GitHub or on Zulip. We would especially like to know about any compiler crashes that you encounter, or the produced binaries not being reproducible when the parallel frontend is enabled.Over the next few months, we will be monitoring GitHub and Zulip for any reported issues about the parallel frontend. Once we have enough confidence that it is working well, and there are no major issues, we would like to move forward and finally stabilize it.We would also like to improve its performance, and make more things parallel. So far, a lot of the work on the parallel frontend has been focused on making it work correctly, rather than tuning its performance down to the last percent. We thus expect that we might still be able to make further performance improvements to it.We would also like to make more parts of the frontend actually parallel, as some parts are currently still sequential even if parallelism is enabled. There is some ongoing work on this. Last year, we had a Google Summer of Code project focused on enabling parallel macro expansion and name resolution, and there is also an open pull request for parallelizing the lowering of the Abstract Syntax Tree (AST) to the High-Level Intermediate Representation (HIR). More work remains to be done on this front.]]></content:encoded></item></channel></rss>
+to the project.]]></content:encoded></item></channel></rss>
