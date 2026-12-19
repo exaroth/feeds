@@ -1,4 +1,580 @@
-<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Dev</title><link>https://konrad.website/feeds/</link><description></description><item><title>Kueue Now Works with Karpenter: Capacity-Aware Admission with CapacityBuffers</title><link>https://kubernetes.io/blog/2026/12/08/kueue-karpenter-capacitybuffers/</link><author></author><category>dev</category><pubDate>Tue, 8 Dec 2026 18:00:00 +0000</pubDate><source url="https://kubernetes.io/">Kubernetes Blog</source><content:encoded><![CDATA[Many teams run batch and AI/ML workloads on clusters that grow and shrink with demand.
+<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Dev</title><link>https://konrad.website/feeds/</link><description></description><item><title>Kubernetes v1.38: A Better Way to Configure File Owner of Volume Files</title><link>https://kubernetes.io/blog/2026/12/18/kubernetes-v1-38-atomic-write-volume-user-fields-beta/</link><author></author><category>dev</category><pubDate>Fri, 18 Dec 2026 18:30:00 +0000</pubDate><source url="https://kubernetes.io/">Kubernetes Blog</source><content:encoded><![CDATA[With the recent release Kubernetes v1.38, file user ownership (UID) fields for , , 
+and  volumes were promoted to beta.This feature is enabled by default via the AtomicWriteVolumeUserFields feature gate.Many popular software requires strict file ownerships, such as MongoDB replica set
+key files and SSHD host keys. The existing implementation
+creates files owned by root and therefore not satisfying such ownership requirements.
+A known workaround involves running  as root to perform .However, this workaround is not feasible in clusters that enforce Pods to meet the  Pod Security Standard.
+Requiring that Pods meet the restricted standard means that all of their containers, even init containers and sidecars,
+must run as non-root and drop all capabilities, therefore rendering the workaround impossible.Even in less hardened clusters, this init containers workaround still adds unnecessary friction and maintenance overhead.When  is specified at the volume level, it sets the owner UID for all its data files at creation time.
+At the item level, the  field controls owner UID of an individual file and takes precedence over .The following example demonstrates how the file owner UIDs are determined by the new user fields.You can also read the enhancement proposal, KEP-5936.]]></content:encoded></item><item><title>crates.io: API changes for crate versions</title><link>https://blog.rust-lang.org/2026/12/18/crates-io-api-crate-versions/</link><author>Tobias Bieniek</author><category>dev</category><pubDate>Fri, 18 Dec 2026 00:00:00 +0000</pubDate><source url="https://blog.rust-lang.org/">Rust Blog</source><content:encoded><![CDATA[On , GET /api/v1/crates/{name} will stop returning versions, keywords and categories by default.On the same day, GET /api/v1/crates/{name}/versions will always be paginated, with 10 versions per page by default.API clients that ignore  will silently miss versions after this change.If you need the list of versions of a crate, consider using the sparse index instead, which has no rate limits. does not use these endpoints and is unaffected.GET /api/v1/crates/{name} currently returns everything we know about a crate, unless the  query parameter asks for something more specific. After the change, the default response will be the same as for  today:The ,  and  fields will be , both at the top level and inside the  object. Our OpenAPI description already declares these fields as nullable. All other fields of the  object, like  and , stay the same.,  and  will keep working. and  will return a "400 Bad Request" error that points to the  endpoint.GET /api/v1/crates/{name}/versions currently returns all versions at once, unless the  query parameter is used. After the change, requests without  will return only the first 10 versions. The maximum stays at 100 versions per page.Traffic and server load on crates.io have increased significantly over the past few years, and GET /api/v1/crates/{name} is our busiest API endpoint, with roughly 62 million requests per week.By default, this endpoint returns every version of a crate, including the full feature list of each version. Several crates have hundreds of versions by now, and that number will only keep increasing. For some of them, the response is already several megabytes in size, even if the client only needs the basic crate metadata, which fits into about 1 kB.Returning only the basic metadata by default and paginating the list of versions keeps these responses small, no matter how many versions a crate has. This helps us keep the crates.io API fast and reliable as the ecosystem continues to grow.If you need the versions of a crate, try the sparse index first. It has all versions of a crate in a single file, including their dependencies, features, checksums, yanked status, minimum supported Rust version and publish time. For example, the data for  is available at https://index.crates.io/se/rd/serde. The index has no rate limits, and  uses it too.If you need data that is not in the index, such as download counts, licenses or crate descriptions, you can keep using the API. What you need to do depends on the data that you are using:, including  or : You don't need to change your requests. If your client parses the ,  or  fields, make sure that it accepts  for them, or stop parsing them if you don't use them.: Request them explicitly, for example with ?include=keywords,categories,downloads.Details of the default version: Use , or request a specific version from GET /api/v1/crates/{name}/{version}.: If the index does not have the data you need, use GET /api/v1/crates/{name}/versions?per_page=100 and keep following  until it is . Note that  only contains the query string for the next page, not the full URL. Each page counts as a separate request, so please stick to the limit of 1 request per second from our data access policy.All of these options already work today, so you can migrate your API clients before the change takes effect. If you don't know which data source is best suited for you, take a look at the crates.io data access page.If you want to follow the progress on these changes, you can subscribe to the tracking issue. If you have questions or if this change causes problems for you, please let us know there or on Zulip (#t-crates-io).]]></content:encoded></item><item><title>Kubernetes v1.38: Workload-Aware Scheduling Core Is Now Beta</title><link>https://kubernetes.io/blog/2026/12/17/kubernetes-v1-38-workload-aware-scheduling/</link><author></author><category>dev</category><pubDate>Thu, 17 Dec 2026 18:30:00 +0000</pubDate><source url="https://kubernetes.io/">Kubernetes Blog</source><content:encoded><![CDATA[AI/ML training, batch processing and other distributed workloads need the scheduler
+to treat a group of Pods as one unit:
+place all of it or none of it, keep it close together on the network,
+and preempt it as a whole rather than Pod by Pod.
+Since Kubernetes v1.35, the Workload-Aware Scheduling (WAS) effort has been building
+these capabilities into , one release at a time.In Kubernetes v1.38, topology-aware scheduling and the CompositePodGroup API graduate to Beta.
+They join gang scheduling and workload-aware preemption, which got there in v1.37,
+so for the first time the entire WAS core is in Beta.
+Workload controllers get a common language for these features, too:
+the building blocks they embed in their own APIs graduate alongside the core,
+so gang scheduling or a topology constraint looks the same on a Job, a Deployment,
+or any other workload whose controller adopts them.
+The Job integration built on them is Beta, and the Deployment integration debuts in Alpha.This release is less about new concepts and more about making the existing ones dependable.
+ and  now enforce the same consistency rules at every level of a workload,
+scheduling failures are reported on the objects you would check first,
+preemption prefers cheaper victims,
+and topology-aware scheduling stays fast in large clusters because it no longer evaluates every possible placement.Workload-aware scheduling in v1.38 at a glanceAll of these feature gates are disabled by default, and so is the scheduling.k8s.io/v1beta1 API group;
+Getting started lists what to enable.The plan for this release originally included graduating the Workload and PodGroup APIs,
+gang scheduling and workload-aware preemption to General Availability (GA).
+With work on preemption still in progress, they stay in Beta for one more release,
+and GA is now targeted for v1.39.If you tried any of these features in v1.37, each area section below ends with
+the behavior changes to check before you upgrade.Gang scheduling and the Workload and PodGroup APIsThe Workload and PodGroup APIs, together with gang scheduling, remain in Beta in v1.38.
+Most of the work in this release went into the extension point that gang scheduling is built on,
+and into making it obvious why a group is not being scheduled. is now a configurable extension pointDuring a PodGroup scheduling cycle,
+ evaluates the Pods of a PodGroup one by one against a single snapshot of the cluster.
+After each Pod,  plugins check whether the PodGroup meets its requirements,
+or can still meet them, so the scheduler can give up early when it can't.
+The  plugin uses this to enforce .
+For a CompositePodGroup, the same check runs after each of its child groups is evaluated,
+which is how  enforces .Starting with v1.38, you can configure  in
+KubeSchedulerConfiguration
+like any other extension point, so out-of-tree plugins can add their own feasibility rules for PodGroups.
+Because it now covers what gang scheduling previously used  for,
+the  plugin no longer implements ;
+it works only through  and .Clearer reasons when a group cannot be scheduledWhen a PodGroup fails as a whole, its Pods no longer repeat the group's failure details.
+Their  condition just points at the group
+(parent pod group "training-workers" is unschedulable),
+and the details are reported once, in the PodGroupInitiallyScheduled condition of the PodGroup.
+For a gang that can't reach its , that condition now says how close the gang got:
+how many Pods were scheduled, how many were found unschedulable, and how many weren't evaluated yet.A new  reason separates configuration problems from capacity problems.
+If the Pods of a group don't all use the same ,
+or don't match the group's  or ,
+the scheduler reports  on the PodGroup instead of trying to schedule it.A note for controller authors identifies a PodGroup by its namespace and name.
+If a controller replaces a PodGroup with a new one that has the same name but a different scheduling policy,
+Pods can be placed according to the wrong policy.
+Use a new name for every runtime PodGroup instance, for example by deriving it from the UID of the owning object.The PodGroup scheduling and queue metrics now distinguish between PodGroups and CompositePodGroups:scheduler_podgroup_schedule_attempts_total, scheduler_podgroup_scheduling_attempt_duration_seconds
+and scheduler_podgroup_scheduling_algorithm_duration_seconds have a new  label
+( or ).
+scheduler_podgroup_scheduling_algorithm_duration_seconds also gains a  label.The  label of scheduler_queued_entities and scheduler_queue_incoming_entities_total
+is renamed to  (,  or ).Once PodGroupInitiallyScheduled is , it stays :
+a race that could flip it back to  is fixed.Optimizations of the scheduling queue for PodGroups that are still waiting for their Pods to be created.If a PodGroup is deleted and recreated under the same name while the scheduler's watch is interrupted,
+the scheduler now treats it as a new object instead of an update of the old one.If a custom KubeSchedulerConfiguration lists  under ,
+remove that entry before upgrading; otherwise  fails to start.Update dashboards and alerts that filter scheduler_queued_entities or
+scheduler_queue_incoming_entities_total by the  label; the label is now called .Workload-aware preemptionWorkload-aware preemption lets  evict lower-priority Pods and groups
+across many nodes at once to make room for a whole PodGroup,
+while honoring the  of the groups it preempts.
+It remains in Beta in v1.38 as part of the  feature gate,
+and it got considerably better at choosing what to preempt.Victim-aware node rankingTo find room for a preemptor PodGroup, the scheduler simulates removing all potential victims,
+runs the PodGroup scheduling algorithm once, and then reprieves as many victims as it can.
+Until now, all nodes looked equally empty during that simulated pass,
+so the Pods of the preemptor could scatter across nodes with expensive victims
+even when free nodes, or nodes already being cleared for the same group, were available.In v1.38, the  plugin ranks candidate nodes by preemption cost during that pass,
+before filtering and scoring is performed for each Pod of the group.
+When a Pod of the group is tentatively placed on a node, all potential victims on that node become .
+This simplification keeps ranking fast, but a condemned victim can still be reprieved at the end.
+The ranking works as follows:Nodes that need no additional evictions rank best.
+These are nodes without potential victims, and nodes whose victims were already condemned
+by earlier Pods of the same group (for example, the remaining nodes of a multi-node victim group
+with the  disruption mode).Other nodes are ordered by preemption cost: fewer PodDisruptionBudget violations first,
+lower-priority victims first, then fewer of them at each priority level,
+and finally less important victim types (individual Pods before PodGroups with mode ,
+PodGroups before CompositePodGroups, smaller groups before larger ones).Score plugins only break ties between feasible nodes within the best available rank.Ranks are recomputed for each Pod of the group,
+so later Pods take into account the victims condemned by earlier ones.As a result, the scheduler packs the preemptor onto free nodes and already-disrupted victim groups first,
+minimizing unnecessary evictions across the rest of the cluster.
+To track condemned victims,  now also implements the  extension point,
+which is enabled by default when the  feature gate is enabled.Group-level preemption policy joins the BetaIn v1.37, PodGroups, CompositePodGroups and Workload templates gained a  field,
+gated by the separate Alpha  feature gate.
+In v1.38 that feature gate is removed, and the field is part of the Beta API,
+gated by  (and by  for CompositePodGroups).The field works like  on Pods: when a PodGroup or
+CompositePodGroup is created and the field is omitted,
+the priority admission controller fills it in from the group's PriorityClass
+or from the global default class.
+It is authoritative for the whole group.
+A PodGroup with  never triggers workload-aware preemption,
+and every Pod in the group must use the same policy as the group:Two consistency rules come with it: rejects newly created Workloads whose templates don't all share
+the same , as it already did for  and . doesn't schedule a PodGroup whose Pods don't match its ,
+and reports the mismatch with the  reason.PodGroups created in v1.37 without  keep working:
+for them, the scheduler falls back to the previous behavior,
+which requires all Pods in the group to share the same  and uses it for the group.Workload-aware preemption metrics now tell PodGroup and CompositePodGroup
+preemptors apart, and report what kind of victims were evicted:scheduler_workload_preemption_attempts_total and scheduler_workload_preemption_victims
+have a new  label ( or ).scheduler_preemption_evaluation_duration_seconds now reports CompositePodGroup preemptors
+as .scheduler_preemption_workload_disruptions has a new  label. A disruption is either
+a whole group evicted with the  disruption mode ( is  or
+, the type of its topmost  group), or a single Pod evicted on
+its own ().scheduler_framework_extension_point_duration_seconds reports the time spent ranking
+nodes during preemption under extension_point="RankNodes".The  disruption mode now requires the  scheduling policy:
+ rejects new PodGroups, CompositePodGroups and Workload templates
+that combine  with the  policy. Existing objects can still be updated.A Pod of a group with the  disruption mode is evicted on its own,
+so when choosing victims, the scheduler now ranks it like a standalone Pod of the same priority.
+Previously, such Pods were needlessly treated as more important than standalone Pods of the same priority,
+which were therefore evicted first.Fixed nomination handling for PodGroups: stale  values of failed or
+unplaced PodGroup Pods are cleared, and so are the nominations of lower-priority
+Pods on the nodes nominated for a preempting PodGroup.At startup,  logs an error for every enabled  plugin
+that is not also enabled at , because such plugins never run for Pods of a PodGroup.Remove  from the  flags;
+Kubernetes components refuse to start when they are given an unrecognized feature gate.New Workloads must use the same  in all templates;
+a mix of set and unset values is rejected as well.New PodGroups, CompositePodGroups and Workload templates can no longer combine
+the  disruption mode with the  scheduling policy.If a custom KubeSchedulerConfiguration disables  at the  extension point,
+workload-aware preemption falls back to unranked node selection.Adapt dashboards to reflect changes in workload-aware preemption metrics.Topology-aware schedulingTopology-aware scheduling (TAS) keeps the Pods of a group within a single topology domain,
+such as a rack or a zone, which matters for distributed training
+and other workloads that are sensitive to network latency between their Pods.
+You request it with a topology constraint on a PodGroup, or on its template in a Workload:For such a group,  generates candidate placements, one for each value of the rack label,
+checks whether the group fits into each of them, and picks the best feasible one.
+In v1.38, TAS graduates to Beta, behind the TopologyAwareWorkloadScheduling feature gate.
+The Beta focuses on predictable performance in large clusters
+and on working well with the rest of the WAS core.Bounded placement evaluationChecking a placement means simulating the whole group on that placement's nodes,
+so in large clusters with fine-grained topology keys, checking every candidate placement gets expensive.
+Similar to how  limits node scoring for individual Pods,
+the new percentageOfPlacementsToScore setting limits how many feasible placements the scheduler looks for
+before it stops searching and scores the ones it found.
+For example, if 500 placements are generated and the value is 30,
+the scheduler stops after finding 150 feasible placements.
+You can set it globally or per scheduling profile:When the setting is unset or , the scheduler adapts the percentage to the size of the problem.
+It decreases linearly from 100% when the generated placements contain few nodes in total,
+to 10% when they contain 5,000 nodes, and keeps decreasing beyond that, down to a minimum of 5%.
+The scheduler always tries to find at least one feasible placement.Preemption and nominated nodesTAS works together with workload-aware preemption:
+if no topology domain has enough free capacity,
+the scheduler can preempt lower-priority workloads to make room for the group within a single domain.
+After a preemption, the Pods of the group are nominated to the nodes being freed up.
+Placement selection now respects these nominations and evaluates the placement
+that contains the nominated nodes first,
+so the group doesn't end up in a different domain than the one where victims were just evicted.
+This also applies within CompositePodGroup hierarchies.You can now configure more than one  plugin.
+The scheduler runs them independently and intersects their results,
+so you can combine topology-based placements with placements produced by another plugin,
+for example an out-of-tree one.Nodes whose topology label value is an empty string are no longer treated as a topology domain.Placement metrics (scheduler_generated_placements_total, scheduler_placement_evaluations_total
+and scheduler_placement_evaluation_duration_seconds) now distinguish PodGroups from CompositePodGroups.As in v1.37, each group can specify a single topology constraint.With TopologyAwareWorkloadScheduling enabled, the scheduler now evaluates an adaptive subset
+of placements by default. To keep evaluating all placements as in v1.37,
+set percentageOfPlacementsToScore: 100.The CompositePodGroup API, introduced in v1.37, lets you express multi-level scheduling requirements
+by organizing a workload in a tree-shaped hierarchy consisting of CompositePodGroups (which group
+other groups) and PodGroups (which group Pods).  treats such a tree as a single
+scheduling unit and attempts to satisfy the scheduling requirements specified at every level.In v1.38, the CompositePodGroup API graduates to Beta and is now served in scheduling.k8s.io/v1beta1
+behind the  feature gate. The Beta brings improvements in elasticity, performance,
+observability and validation mechanisms of the feature.Status at every level of the hierarchyIn v1.38,  populates  on every CompositePodGroup in a hierarchy.
+After each scheduling attempt, the scheduler sets the CompositePodGroupInitiallyScheduled condition
+with an appropriate reason, indicating if the group has been initially scheduled. Once set to ,
+the condition does not revert to  if Pods or child groups are later evicted or fail in
+subsequent scheduling cycles.Scheduling failures are also propagated down the group tree. When an ancestor CompositePodGroup
+cannot be scheduled, descendant groups that fit on their own (or were skipped, once the ancestor's
+policy could no longer be satisfied) cannot be bound either. The scheduler marks those descendant
+groups  with a message naming the failed ancestor.Elastic hierarchies with a mutable  field in the  scheduling policy of CompositePodGroup and
+CompositePodGroupTemplate is now mutable, matching the mutability of  in the PodGroup API.
+A workload controller can now lower its value to fit a smaller portion of a multi-level workload or
+raise it as the workload grows.Changes apply to future scheduling cycles and don't affect Pods that are already scheduled. When
+ is decreased, the scheduler re-queues the pending hierarchy for another scheduling
+attempt.Stricter validation and deletion protection rejects Workloads whose templates break the parent-child rules: child templates
+of a CompositePodGroupTemplate with the  policy must use the  policy too, and child
+templates of a template with the  disruption mode must use the  mode as well. extends the runtime hierarchy validation: all groups must refer to the same
+Workload, all Pods must share the same , all groups and Pods must share the same
+ and . Policies and disruption modes must satisfy the same parent-child
+constraints as templates in the Workload API. Violations are reported in the group statuses with
+the  and  reasons.The maximum depth of a hierarchy increases from 4 to 5 levels, allowing up to 4 levels of
+CompositePodGroups above the leaf PodGroups.The scheduling.k8s.io/compositepodgroup-protection finalizer, added automatically at admission
+and removed by , prevents a CompositePodGroup from being deleted while
+child groups still refer to it, so hierarchies are always cleaned up bottom-up.Designing hierarchies that schedule wellFinding a valid placement for a multi-level workload is an NP-hard problem, so 
+evaluates sibling groups greedily, in a single pass without backtracking. When sibling groups with
+different resource or scheduling requirements compete for the same nodes, the order of evaluation
+can determine whether a placement is found - for example, a more flexible group placed first can
+consume the capacity needed by a sibling with stricter requirements.Switch CompositePodGroup manifests and clients from scheduling.k8s.io/v1alpha3
+to scheduling.k8s.io/v1beta1. Once migrated, you no longer need to enable the
+scheduling.k8s.io/v1alpha3 API version.Existing hierarchies that violate the runtime validation rules above are no longer scheduled;
+ reports the  reason on affected CompositePodGroups
+and  on leaf PodGroups.Controller integration APIsMost users do not create Workload and PodGroup objects by hand.
+They expect workload controllers, such as Job, JobSet, or a training operator, to create those objects for them.
+Kubernetes v1.37 introduced the controller integration APIs.
+These APIs give controller authors two tools:Reusable API building blocks for the scheduling policy, scheduling constraints, disruption mode, and shared ResourceClaims.
+A controller embeds these structs in its own API so that users configure workload-aware scheduling the same way across controllers.The  Go library.
+This library validates the scheduling configuration and compiles it into Workload, PodGroup, and CompositePodGroup objects.In v1.38, the controller integration APIs graduate to Beta.
+For example, this Job uses the building blocks in its  field:The Job controller compiles  into a Workload and a PodGroup, and  places all 8 Pods in a single rack, or none of them.Building blocks move to Controllers embed the building blocks directly into stable  APIs, such as  on a  Job or an  Deployment.
+Moving embedded types through a temporary  package breaks client code, so the building blocks move directly into .
+This example shows how the Job API composes them:The types in k8s.io/api/scheduling/v1alpha3 remain as Go type aliases of the  types.
+Existing controllers continue to compile while their maintainers update imports.
+The leaf (WorkloadPodGroupSchedulingConstraints) and composite (WorkloadCompositePodGroupSchedulingConstraints) constraint blocks now share a single WorkloadTopologyConstraint type.
+ does not support ResourceClaims yet, so there is no composite ResourceClaims building block.
+The building blocks are not standalone API resources and have no feature gate of their own.
+Users interact with them only through the controllers that embed them.A stricter, more helpful In v1.38, the  library adds several improvements:It compiles , , and  objects to scheduling.k8s.io/v1beta1.It validates the same hierarchy rules that  enforces for  objects.
+These rules cover depth and size limits,  children under  parents,  children under  parents, and one  across the tree.
+Validation errors point to the API field paths of the controller so that the controller can reject invalid input early.It supports update-time validation through .
+Controllers pass the old configuration there so that declarative validation checks immutability, while each controller decides which fields to freeze.It copies  from each template to the  and  objects that the template produces.It provides  and .
+These helpers derive deterministic names from the UID of the owner.
+As a result, a recreated owner does not collide with leftover objects, and sibling owners get separate PodGroups.When the scheduling inputs do not change on an update, skip .
+This ratcheting validation pattern makes sure that stricter checks in future releases never break already-persisted objects.When a feature gate is disabled,  silently drops the compiled fields that depend on that gate.
+If TopologyAwareWorkloadScheduling is off,  drops  without an error.
+Therefore, a successful create call does not guarantee that  stored every field.Delegating group creation across controllersSome controllers create intermediate objects that lower-level controllers turn into Pods.
+For example, a Kubeflow TrainJob creates a JobSet, and that JobSet creates Jobs.
+The TrainJob controller can compile the Workload for the full training run.
+However, it cannot create a PodGroup for each Job because it does not create those Jobs.In these chains, the parent controller passes scheduling metadata down through well-known annotations on the child object:scheduling.k8s.io/workload-name (new in v1.38) names the  that holds the template, so a controller at any depth can fetch it directly.scheduling.k8s.io/group-template-name names the  or CompositePodGroupTemplate to build groups from.scheduling.k8s.io/parent-compositepodgroup names the parent  that the new groups attach to.The parent controller must set scheduling.k8s.io/workload-name and scheduling.k8s.io/group-template-name together as non-empty, immutable values without inline .
+The lower-level controller reads these annotations, fetches the , and passes it to NewBuilderFromExistingWorkload.
+It then calls  or  to create the runtime groups without recompiling the .
+The built-in Job, Deployment, and ReplicaSet controllers honor the Workload and template annotations, and the Job controller also honors the parent annotation.Job integration graduates to BetaBuilt on these building blocks and , the
+Job controller integration
+graduates to Beta in v1.38 behind the  feature gate.
+Key behavior updates since v1.37 include:Owned Jobs (such as Jobs created by a CronJob) that omit  no longer get  Workload and PodGroup objects.
+A Job that sets  always gets a Workload and a PodGroup.
+A Job that omits it gets the  defaults only if it has no controller owner.When you suspend a Job, the controller deletes its owned  and keeps the .
+When the Job resumes, the controller creates a new  from that .If referenced scheduling objects are missing or invalid, the controller sets a new  condition and pauses Pod creation instead of failing the Job.The Job controller honors all three delegation annotations (, , and ), so higher-level controllers can delegate  creation to it.Deployment integration arrives in AlphaIn v1.38, the
+Deployment and ReplicaSet controllers
+add an Alpha integration behind the  feature gate.
+A Deployment can declare  with the same building blocks as a Job.
+The Deployment controller compiles  into one  and passes the delegation annotations to each ReplicaSet.
+The ReplicaSet controller then creates one  per active ReplicaSet before it creates Pods.
+Gang scheduling on a Deployment requires the  strategy.
+When a Deployment omits , the controllers create no  or  objects.Several out-of-tree workload controllers already use the building blocks and :Controller authors: import the building blocks from .
+The  aliases keep existing code working, and new code must use .Controller authors: the topology field of the building blocks (WorkloadPodGroupSchedulingConstraints/WorkloadCompositePodGroupSchedulingConstraints)
+now takes WorkloadTopologyConstraint. Code that fills it with v1alpha3.TopologyConstraint
+no longer compiles. The  and  APIs themselves still use .Controller authors: update callers of , , and  to expect scheduling.k8s.io/v1beta1 objects.Controller authors: if the scheduling inputs do not change on an update, skip .
+If they change, pass  so that declarative validation checks immutability.
+Also expect  to reject invalid trees, such as  children under a  parent or mixed  values.Controller authors: review  and .
+An empty allow-list now rejects everything, including implicit  and  defaults. users: owned Jobs (for example, CronJob children) without  no longer get  or  objects.
+When you suspend a Job, the controller now deletes its  until resume. the Workload and PodGroup APIs, gang scheduling, workload-aware preemption
+and the controller integration APIs are targeted to graduate to GA in v1.39,
+with topology-aware scheduling and the CompositePodGroup API following as they mature. helping controllers such as
+JobSet and
+LeaderWorkerSet complete their integrations
+based on the controller integration APIs, and aligning queueing systems such as
+Kueue with workload-aware scheduling,
+so that none of them has to implement gang scheduling and topology-aware placement on its own. Beta is the best time to tell us what doesn't work for your workloads,
+while the APIs can still change.The priority and order of this work are subject to change.The scheduling features in this article are disabled by default.
+To try them out in a test cluster:Enable the scheduling.k8s.io/v1beta1API group on 
+with --runtime-config=scheduling.k8s.io/v1beta1=true.Enable the feature gates for the features you want to use:
+
+on ,  and 
+enables the Workload and PodGroup APIs, gang scheduling and workload-aware preemption.
+on ,  and  enables the CompositePodGroup API.
+It requires both  and TopologyAwareWorkloadScheduling
+on every component where you enable it.
+on  and  lets Jobs request these features
+through . It requires . (Alpha)
+on  and  lets Deployments request these features
+through . It requires .For example, to enable all of them:If you maintain a workload controller, the building blocks are in the  package,
+and the  library, together with usage examples, is in
+.
+Neither needs a feature gate of its own, but the objects that the library compiles
+are only served when the API group and feature gates above are enabled.We encourage you to try out workload-aware scheduling in your test clusters
+and share your experiences to help shape the future of Kubernetes scheduling.
+You can send your feedback by:To learn how to use these features, read the documentation:To dive deeper into the architecture and design of these features, read the KEPs:]]></content:encoded></item><item><title>Go, 256-bit ECC, and Post-Quantum Cryptography</title><link>https://go.dev/blog/go-256ecc-pqc</link><author>Filippo Valsorda (Geomys) and Neal Patel (Google)</author><category>dev</category><pubDate>Thu, 17 Dec 2026 00:00:00 +0000</pubDate><source url="http://blog.golang.org/feed.atom">Golang Blog</source><content:encoded><![CDATA[On December 2, 2026, the U.S. National Security Agency issued an advisory
+urging an immediate transition to post-quantum cryptography following recent
+cryptographic discoveries disclosed by frontier AI companies.The Go project has been working on enabling the transition to post-quantum
+cryptography for years, and we are in a good position to protect Go users. We
+recommend that developers update to Go 1.27.5 and Go 1.26.12 released on
+December 8, 2026. We encourage Go users to remain ready to update Go programs to
+the latest toolchains as they are released over the coming months.From Go 1.26.12, Go 1.27.5, and Go 1.28 onwards,  verifies 
+signatures on the transparency log when downloading Go modules.We strongly recommend upgrading your local toolchain and CI systems which
+may fetch  lines for new or updated dependencies, or
+toolchain updates.While older toolchains will continue to work, they should not be considered
+secure indefinitely or against every attacker. has supported and preferred the post-quantum hybrid
+ since Go 1.24. TLS connections with other modern peers, for
+example browsers, are safe against passive attackers and
+harvest-now-decrypt-later (HNDL) attacks. We took action to further protect
+connections with legacy peers while allowing you to easily apply stricter
+policies.Ensure that you are not setting tls.Config.CurvePreferences, and that
+ version is not older than , which may unintentionally
+disable post-quantum key exchanges.Changes to default behaviorFrom Go 1.26.12, Go 1.27.5, and Go 1.28,  clients negotiating TLS
+1.3 will send only  and P-384 key shares. We evaluated data
+indicating this will avoid negotiating X25519 or P-256 with some legacy servers.
+However, it will increase latency for connections to servers that support
+neither of these key shares. Moreover, all clients and TLS 1.3 servers now
+prefer P-384 and P-521 over X25519/P-256 by default. You can restore the
+previous behavior with the GODEBUG setting.Unlike clients,  servers negotiating TLS 1.3 currently do not force
+an additional round-trip to upgrade X25519/P-256 key shares to P-384 or P-521.
+Similarly, TLS 1.2 servers still respect the client’s preference
+order. We may change this in the future.These changes have a significant CPU cost on the client side. In our testing, we
+measured 26%-33% higher client CPU usage per handshake when connecting to a
+PQ-capable server; 110%-147% connecting to other TLS 1.3 servers; and 129%-175%
+connecting to TLS 1.2 servers. We are actively working to improve
+this.Note that while the performance cost of connecting to non-PQ servers is
+unavoidable for security, the cost of connecting to PQ-capable servers is the
+result of TLS 1.3 proactively sending key shares before knowing what the server
+supports. You can avoid that by either using the GODEBUG setting
+(see below) or combining the  and  settings.
+The latter configuration will still connect to non-PQ TLS 1.3 servers that
+support P-384 or P-521, at the cost of an extra round-trip.In addition to re-ordering default choices, we introduced a new GODEBUG
+setting to easily enforce stricter policies. A similar GODEBUG setting for
+TLS authentication is documented below. Presently, default behavior remains
+unchanged if these two GODEBUGs are  set. We may change the defaults
+in the future.With setting , TLS connections  post-quantum key
+exchanges as well as TLS 1.3.With setting , only standalone X25519/P-256 key exchanges are
+disabled.We expect  to be practical in many settings and recommend
+rolling it out now if possible.Post-quantum TLS authentication is not as available as post-quantum TLS
+confidentiality.If you rely on publicly trusted certificates (for example, those that work in
+browsers), there is no available action at this time. Chrome, Apple,
+Mozilla, and Microsoft announced that they plan to stop trusting P-256
+CAs by March 15, 2027. We are planning on implementing a similar change for
+publicly trusted chains. We are also monitoring the evolution of WebPKI towards
+Merkle Tree Certificates which aim to provide post-quantum authentication without
+blowing up TLS handshakes.If you rely on private roots, you can use ML-DSA certificates (since Go 1.27) or
+P-384, P-521, or RSA certificates. We also introduced a new GODEBUG setting
+to easily enforce stricter policies:With , P-256 and Ed25519 keys are rejected while RSA, P-384,
+P-521, and ML-DSA keys continue to function.With  (not supported in Go 1.26), only ML-DSA keys continue to
+work. This is enforced for the entire verified chain.Unfortunately, a change we made in Go 1.27.4 to work around broken middleboxes
+is causing interoperability issues with some TLS servers offering ML-DSA chains.
+We are actively working on this.From  v0.38.0, the  package has supported and
+preferred the post-quantum  key exchange when built with
+Go 1.24 or later. Connections that negotiate it, such as those with OpenSSH 9.9
+or later, are protected against passive and HNDL attacks.Since v0.62.0, the  package prefers post-quantum, P-384, P-521, and 3072+
+bit Diffie-Hellman key exchanges over  and
+.To require post-quantum key exchange, set  to
+[]string{ssh.KeyExchangeMLKEM768X25519}. Connections to peers that do not
+support it will fail rather than fall back to a classical key exchange.From  v0.60.0, programs using the  package and built
+with Go 1.27 or later can use  keys to authenticate hosts
+and users. This is the composite key type supported by OpenSSH 10.6 or later.Standalone ML-DSA keys have been available since v0.58.0 but are not currently
+supported by OpenSSH.We are considering a number of additional changes to 
+including but not limited to: GODEBUG settings similar to the  ones,
+additional P-384-based signature algorithms, host key rotation
+support, optimizing and enabling by default larger Diffie-Hellman
+moduli, and potentially adding sntrup761x25519-sha512@openssh.com key exchange
+support for older OpenSSH versions.Go 1.26.12, Go 1.27.5, and Go 1.28 also ship the final validated version of Go
+Cryptographic Module v1.26.0, covered by CMVP certificate #5581.Go Cryptographic Module v1.26.0 is the first version to include ML-DSA (ML-KEM
+was already in the first validated version). All ML-DSA options, 
+behavior, and ML-DSA Checksum Database signatures are unavailable when
+building with Go Cryptographic Module v1.0.0.For those using GOFIPS140, we recommend using  to take
+advantage of the new validated module with ML-DSA support.Note that  still selects Go Cryptographic Module v1.0.0
+until the upcoming Go 1.28. See the Go FIPS 140-3
+documentation for more
+details.The Go project remains well-positioned to act swiftly and safely against threats
+to widely used cryptosystems. In addition, we continue to lean heavily on the
+feedback from the Go community as we make precautionary changes such as the ones
+discussed above.We will continue monitoring the rapidly evolving developments in the space and
+helping to ensure that Go users can transition to post-quantum cryptography
+smoothly.]]></content:encoded></item><item><title>Announcing rustup 1.29.4</title><link>https://blog.rust-lang.org/2026/12/17/Rustup-1.29.4/</link><author>The Rustup Team</author><category>dev</category><pubDate>Thu, 17 Dec 2026 00:00:00 +0000</pubDate><source url="https://blog.rust-lang.org/">Rust Blog</source><content:encoded><![CDATA[The rustup team has published a new point release of rustup, 1.29.4.Rustup is the recommended tool to install Rust, a
+programming language that empowers everyone to build reliable and efficient
+software.
+What's new in rustup 1.29.4This is a small release which brings the following changes:'s auto-installation of MSVC on Windows now defaults to Visual
+Studio 2026 and supports ARM64 hosts.If you have a previous version of rustup installed, getting the new one is as easy as stopping
+any programs which may be using rustup (e.g. closing your IDE) and running:Rustup will also automatically update itself at the end of a normal toolchain update:For this particular release, if you have encountered any issues during
+self-update, you may try to update rustup manually by following the steps below:Download the corresponding  binary for
+your platform.Make double sure that no other  processes are running.Replace your existing  binary with the downloaded 
+renamed to .
+As a reminder, this binary is often located at , or
+ if you have overridden the  environment
+variable.If you don't have it already, you can get rustup from the appropriate page on our website.Rustup releases can come with problems not caused by rustup itself but just due to having a new release.In particular, anti-malware scanners might block rustup or stop it from creating or copying
+files, especially when installing  which contains many small files.Issues like this should be automatically resolved in a few weeks when the anti-malware scanners are updated
+to be aware of the new rustup release.Thanks again to all the contributors who made this rustup release possible!]]></content:encoded></item><item><title>Kubernetes v1.38: The Lotus of the Heart</title><link>https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/</link><author></author><category>dev</category><pubDate>Wed, 16 Dec 2026 00:00:00 +0000</pubDate><source url="https://kubernetes.io/">Kubernetes Blog</source><content:encoded><![CDATA[ Aaron Braundmeier, Arsh Sharma, Kirti Goyal, Omar Nasser, Sayan Chowdhury, Urvashi
+ChoubeySimilar to previous releases, the release of Kubernetes v1.38 introduces new
+Stable, Beta, and Alpha features. The consistent delivery of high-quality releases underscores the
+strength of our development cycle and the vibrant support from our community.This release consists of 69 enhancements. Of those enhancements, 12 have graduated to Stable, 28
+have graduated to Beta, and 29 are entering Alpha.2026 dawned under the clear spring skies of ハル (Haru) (v1.36) and wound its way up the Himalayan trails of Garhwal (v1.37). Now, as the year comes to a close, we come down from the peaks to still water, where the Hridaya Kamalam, the Lotus of the Heart, blooms.Inspired by the South Indian tradition of Kolam, the geometric art drawn at the doorsteps of homes, the Lotus of the Heart reimagines the Kubernetes logo we all know and love. The Hridaya Kamalam kolam is drawn in a single unbroken line that loops around every dot and closes back where it began, much like our community, which carries each release straight into the next without ever breaking the streak.Kubernetes v1.38 also arrives on the first day of Margazhi (மார்கழி), the winter month of the Tamil calendar. For the next thirty days, people across South India will wake before dawn to draw their biggest, most elaborate kolams of the year, with each house greeting the sunrise with a pattern at its door. We think that's a fitting season for a release to bloom.Kubernetes v1.38 is our Margazhi kolam. One unbroken line drawn by thousands of hands that keep the community going. Thank you to everyone who helped draw it!1. Kolam (கோலம்) in Tamil is also called Kolam (കോലം) in Malayalam, Muggu (ముగ్గు) in Telugu, and Rangoli (ರಂಗೋಲಿ) in Kannada.2. Also called Dhanu (ധനു) in Malayalam, Dhanurmasam (ధనుర్మాసం) in Telugu, and Dhanurmasa (ಧನುರ್ಮಾಸ) in Kannada.Kubernetes v1.38 is packed with new features and improvements. Here are a few select updates the
+Release Team
+would like to highlight!Stable: Pod-level resources and in-place Pod-level resizeInstead of specifying resource requests and limits for every container in a Pod, you can now define
+a shared budget for CPU, memory and hugepages using . Containers within the Pod can
+even share these resources. If the resource requirements of your workload change you can also adjust
+the Pod's CPU and memory requests and limits without recreating it.Both Pod-level resources and in-place Pod-level resize graduate to Stable in Kubernetes v1.38 and
+are enabled by default on Linux nodes. If your nodes use , make sure to read about the
+change in swap behavior before upgrading.Stable: DRA partitionable devicesA lot of the times a workload needs a GPU but it doesn't really need the entire GPU. With support
+for partitionable devices in Dynamic Resource Allocation (DRA), device drivers can advertise
+different ways of partitioning a physical device. Workloads can request a whole device or a smaller
+partition and the scheduler ensures that conflicting partitions are not allocated at the same time.This feature graduates to Stable in Kubernetes v1.38, and the  feature gate
+is now locked on.Stable: WebSocket streaming in kubectlCommands like , ,  and  stream data between the client and a
+Pod. Kubernetes has been moving these connections from SPDY to WebSockets to improve compatibility
+with modern proxies and load balancers. has preferred WebSockets over SPDY by default for ,  and  since v1.30,
+and for  since v1.31. With the feature graduating to Stable in v1.38, the
+corresponding API server and kubelet feature gates can no longer be disabled.Beta: Workload-aware schedulingScheduling Pods independently isn't always sufficient for distributed workloads such as machine
+learning training jobs. This is because a workload might need a minimum number of Pods to be
+scheduled together or it might need those Pods to run within the same network topology domain to
+reduce communication latency.Workload-aware scheduling (WAS) lets Kubernetes take these requirements into account when making
+scheduling and preemption decisions.Gang scheduling and workload-aware preemption graduated to Beta in v1.37. This release builds on
+that work by graduating topology-aware scheduling, the CompositePodGroup API, reusable scheduling
+APIs for workload controllers, and Job integration to Beta. You can now express scheduling
+requirements for a Job directly through its  field.Workload-aware scheduling remains opt-in in v1.38.Once a Pod is created most of its spec can't change. This can be limiting for workloads such as AI
+agents that frequently need to start new containers for short-lived tasks. Rather than creating and
+initializing a new Pod for every task, these workloads could benefit from reusing an existing Pod.Kubernetes v1.38 introduces two Alpha features that make this possible through the new
+ subresource.In clusters with the  feature gate enabled, Kubernetes allows you to add and
+remove regular containers in eligible running Linux Pods. The DynamicNodeLocalEphemeralVolumes
+feature gate extends this functionality to node-local ephemeral volumes such as ,
+ and .Features graduating to StableHere are some of the enhancements that graduated to Stable (also known as ).
+This release includes a total of  promoted to Stable. For a full list, see the
+Graduations to Stable.Listing a large collection has long been a good way to push kube-apiserver into using a lot of
+memory. In big clusters, a handful of  requests is enough to cause trouble. With this
+feature, informers no longer page through the data from etcd. They open a  that is
+fulfilled from the API server's watch cache and receive the existing objects as a stream. The stream
+ends with a bookmark event, which tells the informer it is in sync.Introduced as Alpha in v1.27 and Beta in v1.32, it graduates to Stable in v1.38. The  and
+ feature gates are now locked on. In a 5000-node scale test with compression
+enabled, the P99 latency of the streamed pod list dropped from 60 seconds (the highest value the
+histogram can record) to about 30 seconds.Transition from SPDY to WebSockets, ,  and  need a connection that streams data in both
+directions, and for years that has meant SPDY/3.1. SPDY has been deprecated since 2015, and many
+proxies and load balancers don't support it. These commands now try a WebSocket connection first and
+fall back to SPDY when the server can't handle it. The API server translates or tunnels the stream,
+using the new  and  subprotocols.Introduced as Alpha in v1.29, with remote command streaming reaching Beta in v1.30 and port-forward
+in v1.31, the feature graduates to Stable in v1.38. The API server and kubelet feature gates are
+locked on, and the two  environment variables that let users opt out of WebSockets are
+removed.Your kubeconfig holds cluster addresses and credentials, which is not the best place for personal
+habits. The optional  file keeps user preferences separate. It lets you define your own
+command aliases and default flag values. Flags typed on the command line still take precedence over
+the defaults. It also lets you set a policy for which credential plugins kubectl may run, including
+an allowlist. The  command can view and edit the file.Introduced as Alpha in v1.33 and Beta in v1.34, kuberc graduates to Stable in v1.38. Stable kuberc
+files use the  API version. kubectl still reads files that use 
+or , but those versions are deprecated.Pod-level resources and in-place resizePod-level resources and in-place resizing of those values, covered in the
+spotlight above, both graduate to
+Stable in v1.38. Pod-level resources was introduced as Alpha in v1.32 and reached Beta in v1.34, and
+in-place resize was introduced as Alpha in v1.35 and reached Beta in v1.36. Resizing needs a
+container runtime that implements UpdatePodSandboxResources, which containerd and CRI-O do.DRA features graduating to StableDRA: partitionable devices, covered in the spotlight above, lets a
+DRA driver advertise a device together with its possible partitions, even when those partitions
+overlap, and the scheduler makes sure it never hands out two that conflict. The KEP's two main use
+cases are creating NVIDIA MIG partitions on demand and scheduling multi-host TPUs.Introduced as Alpha in v1.33 and Beta in v1.36, it graduates to Stable in v1.38. lets independent ResourceClaims, even from unrelated Pods or different
+namespaces, each take a share of the same device. Before, sharing meant several Pods referencing one
+claim that already held the allocation. A claim now states how much capacity it needs. The scheduler
+keeps the total across claims within what the device offers and applies any  the
+driver defines, such as a minimum amount per claim. A distinct attribute constraint stops a single
+claim from getting the same shareable device twice when that isn't wanted.Introduced as Alpha in v1.34 and Beta in v1.36, it graduates to Stable in v1.38.DRA: device binding conditionsDevice binding conditions lets the scheduler hold off binding a Pod until an external
+infrastructure resource reports that it is ready. This helps with devices that need time to prepare,
+such as fabric-attached GPUs or FPGAs that must be reprogrammed. Devices declare 
+and , and the scheduler checks them in the PreBind phase. If preparation
+fails, the allocation can be cleared and the Pod scheduled again.Introduced as Alpha in v1.34 and Beta in v1.36, it graduates to Stable in v1.38.Features graduating to BetaSupport for TLS credentials in gRPC probesThe gRPC health probe in Kubernetes supported sending health probes to gRPC in plaintext. When users
+wanted to use TLS, they needed workarounds. This feature introduces the support for TLS connection
+mode to the gRPC probe to use TLS without certificate verification. You can configure this behavior
+by setting  in your probe's  configuration alongside  and .In v1.38, this feature graduates from Alpha to Beta.CRI's List* RPCs return results in a single response. On nodes running a very large pool of
+containers and pods, responses can exceed the gRPC message limit. This feature adds new streaming
+RPCs (such as StreamContainers and StreamPodSandboxes) that stream results one item at a time to
+avoid hitting the gRPC message size limits while maintaining backward compatibility.In v1.38, this feature graduates from Alpha to Beta.Before this feature, you could only define STOPSIGNAL in container image files, which your container
+runtime uses to stop your container. This comes with a limitation for pre-built images where you
+can't define or introduce a change to it. This feature adds support for setting a custom stop signal
+for containers in the Pod specification.In v1.38, this feature graduates from Alpha to Beta.Windows CPU and memory affinityKubernetes v1.38 brings CPU, Memory and Topology Manager support for Windows nodes to Beta. This
+allows Windows workloads to make use of CPU and memory affinity, particularly when multiple
+workloads are sharing a node.With this enhancement, kubelet can assign CPU affinity to Windows containers and use it to influence
+memory locality. The Topology Manager coordinates these allocations based on node’s hardware
+topology. Memory locality is best effort, since Windows does not guarantee NUMA-local memory
+allocation.The WindowsCPUAndMemoryAffinity feature gate is enabled by default in v1.38. CPU and memory
+affinity are applied only when administrators configure the corresponding manager policies.API server write throughput improvementsKubernetes v1.38 includes newly Beta changes to improve API server write throughput, with the
+ feature gate enabled by default.The enhancement reduces memory allocations in kube-apiserver when handling write requests.
+Consistent  requests and retries after transaction conflicts can be served from the watch
+cache instead of fetching objects directly from etcd. This means kube-apiserver can reuse objects
+that are already decoded in memory, instead of fetching and decoding them again.These changes help reduce the work kube-apiserver and etcd need to do when handling write traffic,
+especially during traffic spikes or disruptions.Per-container ulimits configurationUlimits are inherited from the container runtime, which in turn inherits them from the host
+operating system or systemd configuration, so users cannot configure them for individual containers.Workloads with specific resource requirements often need finer control. For instance,
+high-concurrency servers may require higher limits for open files or processes than the runtime
+defaults. Without native support, users rely on workarounds that lack portability, security, and
+scalability in multi-tenant clusters.Kubernetes v1.38 adds a  field to the Container SecurityContext, letting users set POSIX
+resource limits (rlimits) such as  (open files),  (process count), and  per
+container.API server authentication to admission webhooksBy default, kube-apiserver does not authenticate itself to admission webhooks, so any entity with
+service network access can send requests to a webhook endpoint and impersonate kube-apiserver.
+CVE-2025-1974 in the ingress-nginx admission
+controller demonstrated real-world consequences of this class of vulnerability. Existing options
+such as client certificates or bearer tokens require manual credential management and an API server
+restart to change.Kubernetes v1.38 lets kube-apiserver and aggregated API servers authenticate themselves to admission
+webhooks, without requiring manual credential configuration. They present a short-lived service
+account token bound to the webhook configuration, which webhooks can verify using a new token
+verification library for client-go and controller-runtime. Existing kubeconfig-based webhook
+authentication setups continue to work without modification.Workload-aware scheduling for DeploymentsLong-running inference services, such as multi-GPU model servers and disaggregated prefill/decode
+pipelines, commonly run as Deployments and require all replicas to be placed atomically to avoid
+wasting accelerator capacity on partially placed groups. Previously, the only native path to
+gang-schedule a Deployment was to manually create a PodGroup and inject its name into the Pod
+template. This approach is fragile: a Pod created before its referenced PodGroup exists hangs
+silently in  with no event or error.Kubernetes v1.38 integrates workload-aware scheduling into Deployments through a user-facing
+ field (gated behind , which requires ),
+allowing users to express scheduling intent such as gang scheduling, topology placement, disruption
+handling, and DRA resource claims. The Deployment and ReplicaSet controllers now manage Workload and
+PodGroup lifecycles automatically. In this alpha release, gang scheduling requires the 
+strategy ( with gang scheduling is rejected at admission).Named rules for Job pod failure policiesHigher-level APIs such as JobSet use Jobs as building blocks and need
+to distinguish different types of Job failures. Before this change, different pod failure policy
+rules targeting different failure modes all used the same generic  condition
+reason, so users could not identify which rule caused a Job failure.Kubernetes v1.38 adds an optional  field to  in the Job API. When a rule
+with  matches a failed Pod, the Job controller includes the rule name in the Job
+failure condition message. The  condition reason and the existing matching and
+action semantics are preserved.Evicting a Pod isn't always as simple as terminating it. Applications may be in the middle of
+important work, such as data migration or cleanup, and tools like kubectl drain rely on
+API-initiated eviction, which is application-agnostic.Kubernetes v1.38 introduces new declarative APIs called EvictionRequest and Eviction behind the
+ feature gate, whose purpose is to coordinate the eviction of a Pod from a node.
+They create a contract between the eviction requester, the Pod, and the responder.Pods carry a new  field, which allows multiple actors to take an action
+before the Pod is terminated, such as migrating data or waiting for important computations to
+complete. The responder with the highest priority is executed first.If there is no responder, or responders stop making progress, the eviction falls back to the
+existing API-initiated eviction, taking PodDisruptionBudgets into consideration.Stable: IP/CIDR validation improvementsKubernetes has accepted any string that Go's  and  would parse,
+including some that different parsers read differently. Go versions before 1.17 read
+ as , while libc-based code reads it as octal . That gap is
+behind CVE-2021-29923. Stricter validation now
+rejects IPv4 addresses with leading zeros, IPv4-mapped IPv6 addresses such as , and
+ambiguous CIDRs such as  where a network address is expected.Introduced as Alpha in v1.33 and Beta in v1.36, it graduates to Stable in v1.38. The
+ feature gate has been on by default since Beta, and the API server has
+warned about such values for several releases.Since this can reject values that used to be accepted, check before upgrading:Look for API server warnings saying a value "will be considered invalid in a future Kubernetes
+release".Search manifests, Helm charts and automation for leading-zero or  addresses, for example
+in , ,  and .Check templates that recreate Pods, such as DaemonSets, and third-party controllers that write
+IPs. A Pod whose template holds an invalid value can't be recreated.Existing objects keep working. Invalid values already stored can stay as long as an update doesn't
+touch them, but new or changed values must be valid. Endpoints and EndpointSlices are stricter:
+invalid addresses stay only if the whole  or  list is unchanged. To fix a value,
+write it in canonical form, such as  instead of .Beta: HTTP/2 cleartext (h2c) container probesKubernetes v1.38 graduates support for HTTP/2 cleartext (h2c) in container probes to Beta. This is
+useful for applications that use HTTP/2 without TLS inside the cluster, such as gRPC-based services.Before this feature, kubelet’s HTTP probes could only use HTTP/1.1 for cleartext requests. This
+meant that applications had to run a separate HTTP/1.1 port for probes or use a TCP probe, which
+only checks if the port is open.With this enhancement, users can set  in their existing  probe
+configuration. The kubelet can then perform the probe over h2c, without requiring a separate port or
+changes to how the application serves traffic.Beta: Workload-aware preemption now uses the  feature gateWith workload-aware preemption, Kubernetes can preempt a whole PodGroup together instead of
+treating each Pod individually. This is useful for workloads like AI training jobs, where Pods need
+to run together. With Pod-based preemption, preempting a single Pod could leave the rest of the
+workload running without making any progress.Workload-aware preemption lets users set the priority of a PodGroup and define how it can be
+disrupted. Then the scheduler can make room for higher-priority workloads while avoiding unnecessary
+disruptions.In v1.38 the  feature gate is merged into , so both
+capabilities are now managed under the same feature gate.Alpha: Leader election recovery for controller managersKubernetes controller managers use Lease-based leader election to provide mutual exclusion. When
+Lease renewal fails for longer than the configured , the controller manager exits. As
+a consequence, temporary kube-apiserver or etcd unavailability amplifies into larger interruptions,
+forcing every controller to rebuild its caches and restart its reconciliation.Kubernetes v1.38 introduces an opt-in recovery mode, behind the  feature
+gate, built around a write gate that is only open when the controller manager is the leader. The
+write gate is a transport wrapper that the controller manager applies to the clients its controllers
+use. While the gate is closed, only safe HTTP methods (GET, HEAD, OPTIONS, TRACE) pass, every other
+request is rejected, and any in-flight write requests are cancelled. Losing the lease no longer
+forces the process to exit. Instead, the election loop keeps running with the same identity, and if
+a later renewal succeeds, the controller manager reopens the gate. The controllers never stopped, so
+reconciliation simply resumes with the existing caches.Choose the key algorithm for kubelet certificatesThe kubelet configuration file has two new fields, clientCertificateKeyAlgorithm and
+serverCertificateKeyAlgorithm, that set the key algorithm for the kubelet's client and serving
+certificates. You can choose ECDSA P-256 or P-384, RSA, or the post-quantum ML-DSA algorithms. The
+default stays ECDSA P-256. The fields only take effect when  and
+ are enabled, respectively.A December 2026 NSA advisory
+lists elliptic curves other than P-384 and P-521 among the cryptography to replace, so consider
+setting both fields to . ML-DSA needs the API server's CertificateSigningRequestMLDSA
+feature gate, which is on by default in v1.38, as well as TLS 1.3 and clients that support it.
+Before you switch, check that any external signer, CSR approver, or proxy in front of the API server
+accepts the new key type.Graduations, deprecations, and removals in v1.38This lists all the features that graduated to Stable (also known as general availability). For a
+full list of updates including new features and graduations from Alpha to Beta, see the
+release notes.This release includes a total of 12 enhancements promoted to Stable:As Kubernetes develops and matures, features may be deprecated, removed, or replaced with better
+ones for the project's overall health.: WebSocket opt-out environment variables removed has used WebSockets instead of SPDY by default for ,  and  since v1.30,
+and for  since v1.31. If you needed to, you could switch that off with the
+KUBECTL_REMOTE_COMMAND_WEBSOCKETS and KUBECTL_PORT_FORWARD_WEBSOCKETS environment variables. Now
+that the move to WebSockets is Stable in v1.38, both variables are gone.  always tries
+WebSockets first and only falls back to SPDY when it has to.If your scripts or CI pipelines still set either variable, you can safely delete them. They don't do
+anything anymore.:  removed from kuberc credential plugin allowlist entries is Stable in v1.38, and it comes with a new  API. In that API, a
+credential plugin allowlist entry only takes . The old  alias (deprecated since
+v1.36) didn't make the cut. If any of your allowlist entries still use , switch them to
+. stops using the  schema no longer downloads the deprecated  document. , ,
+ and  use  and server-side validation instead, and  no
+longer falls back to v2 when v3 isn't available. The kubectl explain --output=plaintext-openapiv2
+option is now deprecated and will be removed in a future release, so if you use it, now is a good
+time to switch to the default output.Removal of the  and apidiscovery.k8s.io/v2beta1 APIsTwo old API versions are gone in v1.38. The  API was deprecated and unused,
+so it's been removed. If anything still calls it, move it to , which went Stable
+in v1.37. The apidiscovery.k8s.io/v2beta1 aggregated discovery types (and the
+AggregatedDiscoveryRemoveBetaType feature gate) have also been removed. Clients should use
+.Pod-level resources: swap behavior changes on  nodesThis one is easy to miss. On Linux nodes running cgroup v2 with swapBehavior: LimitedSwap, the
+kubelet now works out swap limits for Pods that use pod-level resources from the Pod's pod-level
+memory settings. In practice, that means a Pod whose pod-level memory request equals its memory
+limit gets no swap at all, for the Pod or any of its containers, even if a container sets a memory
+request lower than its limit. If you have workloads that rely on swap, check them before you
+upgrade.Feature gates removed for long-stable featuresA batch of feature gates for features that have been Stable and locked on for several releases were
+removed in v1.38, including DynamicResourceAllocation, ,
+SeparateTaintEvictionController, , MatchLabelKeysInPodAffinity,
+RelaxedEnvironmentVariableValidation, CustomResourceFieldSelectors, ,
+, ,  and . The features
+themselves aren't going anywhere. Only the switches are gone. If you still set any of these in
+ or a component config file, take them out before you upgrade. The full list is in
+the
+release notes.Check out the full details of the Kubernetes v1.38 release in our
+release notes.You can also easily install v1.38 using kubeadm.Kubernetes is only possible with the support, commitment, and hard work of its community. Each
+release team is made up of dedicated community volunteers who work together to build the many pieces
+that make up the Kubernetes releases you rely on.This requires the specialized skills of people from all corners of our community, from the code
+itself to its documentation and project management.We would like to thank the entire
+release team
+for the hours spent hard at work to deliver the Kubernetes v1.38 release to our community.The Release Team's membership ranges from first-time shadows to returning team leads with experience
+forged over several release cycles.A very special thanks goes out to our release lead,
+Sreeram Venkitesh, for supporting us through a successful
+release cycle, advocating for us, making sure that we could all contribute in the best way possible,
+and challenging us to improve the release process.The CNCF K8s
+DevStats
+project aggregates a number of interesting data points related to the velocity of Kubernetes and
+various sub-projects.This includes everything from individual contributions to the number of companies that are
+contributing and is an illustration of the depth and breadth of effort that goes into evolving this
+ecosystem.In the v1.38 release cycle, which ran for 15 weeks from August 31st, 2026, to December 16th, 2026,
+contributions to Kubernetes reached a maximum of 328 different companies and 2762 individuals.By contribution we mean when someone makes a commit, code review, comment, creates an issue or PR,
+reviews a PR (including blogs and documentation), or comments on issues and PRs.Explore the upcoming KubeCons worldwide:Explore the upcoming Kubernetes Community Days (KCDs) taking place in the first half of 2027:KCD Panama:
+January 22, 2027, in Panama City, PanamaJoin members of the Kubernetes v1.38 Release Team on Wednesday, January 13th, 2027 at [TIME TBD]
+(UTC) to learn about the release highlights of this release. For more information and registration,
+visit the event page on the CNCF Online Programs site [LINK TBD].The simplest way to get involved with Kubernetes is by joining one of the many
+Special Interest Groups (SIGs) that align
+with your interests.If you don't know where to start, join our monthly
+New Contributor Orientations where we teach the
+community how the project is structured, and we'll guide you on how to make your first contribution
+to the project.]]></content:encoded></item><item><title>Python 3.16.0 alpha 3 is now available</title><link>https://blog.python.org/2026/12/python-3160-alpha-3-is-now-available/</link><author>Savannah Ostrowski</author><category>dev</category><pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate><source url="https://blog.python.org/">Python official news</source><content:encoded><![CDATA[Try Python 3.16.0 alpha 3, featuring the new ?? operator for supplying a fallback when a value is None.]]></content:encoded></item><item><title>Joint Statement on sorona.xyz and Vulnerability Disclosures</title><link>https://kubernetes.io/blog/2026/12/15/sorona-statement/</link><author></author><category>dev</category><pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate><source url="https://kubernetes.io/">Kubernetes Blog</source><content:encoded><![CDATA[On December 10, we learned that a website called sorona.xyz was presenting itself as a channel for the disclosure of Kubernetes and etcd vulnerabilities and providing a bug bounty for those vulnerabilities. They were subsequently contacted and asked to delist both.The fundamental problem with Sorona’s program is lack of consent. To help someone, they have to want your help and participate with you in whatever you are doing. “Helping” someone without their consent is not helpful; it’s causing a problem.Project maintainers were not contacted by sorona.xyz prior to inclusion in their program. Furthermore, their terms include provisions that are not standard in the process of a security disclosure:“For each Live Submission, you grant Sorona and its partners a worldwide, irrevocable, perpetual, non-exclusive, transferable, sublicensable, royalty-free license to use, reproduce, modify, create derivative works of, display, disclose, distribute, sublicense, and sell the Submission and any derivatives, for any purpose and without attribution or further compensation beyond any bounty actually paid. Submissions are not confidential to you, and we may share and sell them to third parties, including affected vendors, customers, and intelligence partners.”By their own terms, it is entirely possible that a report made to sorona.xyz may be packaged up and sold to anyone, bad actors included. The reporter has no awareness of or control over the use of a disclosure after submission, nor the ability to publicly disclose themselves after a period of time. Vulnerabilities may never be reported back to the project, giving us no opportunity to resolve the issue and effectively leaving something exploitable in the wild. This is not what a responsible, coordinated disclosure looks like.We are not the only project affected by this; many others within our ecosystem and beyond were listed and have issued public statements. As a result, sorona.xyz appears to have paused their program for an undefined period of time. We have not been in communication with them about this and do not know what their plans are; regardless of any potential changes to their program, the above documented disclosure channels will remain the only official ways to report vulnerabilities in Kubernetes or etcd.If you reported a Kubernetes or etcd vulnerability through sorona.xyz, please report that activity to the projects directly to ensure that it is actually addressed. We are not currently aware of any disclosures received from sorona.xyz.Kubernetes Steering CommitteeKubernetes Security Response Committeeetcd Product Security Committee]]></content:encoded></item><item><title>CPython 3.16.0a3</title><link>https://www.python.org/downloads/release/python-3160a3/</link><author>Brian Skinn</author><category>Python releases</category><category>dev</category><pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate><source url="https://github.com/bskinn/cpython-release-feed">CPython Release Downloads</source><content:encoded><![CDATA[]]></content:encoded></item><item><title>Go Contributions in the LLM Era</title><link>https://go.dev/blog/llm-era</link><author>The Go team</author><category>dev</category><pubDate>Mon, 14 Dec 2026 00:00:00 +0000</pubDate><source url="http://blog.golang.org/feed.atom">Golang Blog</source><content:encoded><![CDATA[Sometime in early 2026, publicly available generative AI systems became much more capable of producing working code. Over the course of this year, these systems have continued to improve significantly. Today, large language models (LLMs) with reasoning capabilities and sophisticated agentic harnesses analyze, debug, and generate code at the level of experts in the field. LLMs have become a powerful tool in the hands of responsible and experienced developers.(In the following we’ll keep using the acronym LLM liberally to mean LLM-based generative AI systems and agents.)But LLMs can also be a source of tremendous toil. An LLM’s output is limited only by the imagination of its users and the cost of tokens. Open source projects everywhere are facing a growing imbalance between contributors and maintainers, with vast amounts of LLM-generated contributions significantly increasing the workload for maintainers who are tasked with ensuring consistency of architecture and vision, and who are responsible for maintaining the code into the future.The Go project is no exception. Total CLs (Change Lists, Go’s equivalent of pull requests) to the project have more than doubled over the past three months relative to the same time last year, and the rate is accelerating. “Casual” contributions have tripled, while their rate of successfully landing has halved to only 30%. LLMs have removed the barrier to entry: now anybody with an interest and an internet connection can produce a plausible LLM-generated contribution without having any background in or understanding of the project that they are contributing to. Now that contributing is cheap, the primary value of a contribution has shifted dramatically from the  (anybody can summon an LLM) to the  (is this contribution worthwhile). Judgment is more critical than ever.For some software, there is a case to be made that LLM-generated code needs no human review nor requires a detailed understanding of how it works. Vibe-coding makes it possible to quickly create apps, produce prototypes, generate elaborate webpages, build games, and so on. In these cases, black-box testing may be sufficient to assess whether the software “works” (is “good enough”) or not. An occasional bug may be acceptable because it is easily noticed or won’t jeopardize a stack of software dependencies or physical machinery. Safety risks are deemed negligible, and velocity outweighs long-term maintainability.On the flip-side, software for security, banking, healthcare, industrial control, and, by extension, the foundational software upon which these are built—operating systems, libraries, compilers, databases—must satisfy much stricter quality criteria. Bugs in this kind of software may pose major safety risks and must be prevented as much as possible. Simple black-box testing is not sufficient. Long-term maintainability requires deliberate design choices. And velocity is not the top priority. This is software that needs the best engineering practices applied in full force. Because Go may be used in the creation of such software, the Go project must hold itself to the best software engineering practices. This includes human review.There are many reasons why human review remains important. Simplicity, legibility, and long-term maintainability are core values of Go and the Go codebase. LLMs lack the judgment to uphold or balance these qualities on their own, and once they begin to erode across a large codebase, the slide is nearly impossible to reverse. At the same time, LLMs are undeniably powerful tools for writing and reasoning about code. It’s tempting to let them stand in for human understanding, but humans and LLMs have fundamentally different strengths and weaknesses. Rather than trading human failure modes for LLM failure modes, we can hold ourselves to a higher standard by combining human understanding and judgment with the code-generation and analytical power of LLMs.Furthermore, writing code, and to a lesser extent reviewing code, provides insights that go beyond the short-term goal of producing a working software artifact. Deep understanding of our software often informs how to organize the code better, how an entire system may be simplified, or where the API needs to change. Without this understanding, engineers lose valuable experience, and junior engineers may never gain the experience to make such judgment calls. Go’s codebase has always served a pedagogical purpose as well, standing as an example of what high quality Go code and canonical APIs should look like; this has benefited both humans and LLMs alike.As an aside, the view that the human creation and review of software is an important part of the engineering process has parallels in mathematics: there, the path taken towards a proof is just as, if not more, important than the final result. The loss of mathematical understanding by automating the work is profound (for instance, see Mathematics in the age of AI) and has many parallels in software.The open-source social contractFinally, LLMs have been driving a breakdown of the social contract across the software industry and especially open source, evidenced by the skyrocketing review and triage load on maintainers. Prior to LLMs, the effort of implementation was generally higher than that of review, leading to a largely self-paced implementation/review cycle. Bug reports were almost exclusively based on actually observed misbehavior, so reported bugs all had at least some degree of real impact. And contributors naturally had a stake in their contributions. Today, LLMs are creating wildly misaligned incentives for maintainers, contributors, and users. In particular, offloading unreviewed machine output onto human maintainers breaks the mutual respect that open source relies on. If an author hasn’t taken the time to review and stand behind their own contribution, it is unacceptable and unprofessional to expect a maintainer to spend their scarce time on it.Expectations for Go contributorsFor these reasons, going forward, the Go project will expect that contributors have self-reviewed and fully understand their contributions before asking project maintainers to review their code or bug reports. Accountability for contributions to Go rests with people, not AI or other tools. Contributors must stand by and represent their contributions, regardless of how they were authored.Specifically, as a matter of policy we expect that:A contributor has self-reviewed any contribution (code, commit messages, documentation, and bug reports) before requesting a code review or sending it to the project. Part of that self-review includes curation of LLM-generated material as needed.Contributors ensure their code and documentation match the standards of the Go project. This includes a coding and documentation style that matches the existing style.They can explain every line of code changed or discuss an issue commented on in detail.AI tools must not be listed as co-authors. Only human contributors can accept that accountability, and only humans can sign the CLA.Bug reports and fixes must clearly state why they are important. What’s the impact radius of the bug? Is it affecting real people and projects, or is the impact hypothetical? Also, keep in mind that not every issue on the issue tracker deserves to be fixed.CL descriptions must contain a concise summary at the top, preferably written by hand.The last requirement serves as a simple : it is difficult to write a coherent CL description or issue comment without fully understanding what a change or issue is about. A good CL description is an important part of the software engineering process: in a commit history, CL descriptions are the primary documentation of what changed and why. LLMs can write them but they tend to be overly verbose and full of unimportant details. Writing them yourself, or at the very least, carefully curating LLM-generated prose, may be a little bit more work. If that is too much, perhaps the CL is not that important, and there is no need to waste a reviewer’s time either.If a contribution does not meet these expectations, maintainers may close it without review. If a user repeatedly violates this policy, we may ban that user from contributing.We’re also exploring technical approaches to helping contributors follow this policy, including an  for the project to explain the project expectations directly to LLMs, and self-attestation that new contributors are following the policy when they submit CLs. Other open-source projects have similar rules; for instance, see Flutter’s AI contribution policies, the LLVM AI Tool Use Policy, and the Bytecode Alliance AI Tool Use Policy.The gist is that we encourage each contributor to do their best before requesting a review or posting on an issue. It’s fine to send a rough code change but it should be clearly marked as such (“WIP”, “unreviewed LLM draft”) or be part of a question (“I got stuck here, how do you suggest I proceed?”). Consider your reputation at stake.Today we have human reviewers and we expect human contributors on the other side. It remains the contributor’s responsibility as an author to convince the reviewer that they understand what their code is doing and are honest about their limits of understanding. We hope that explicitly stating the expectations around LLM-generated contributions reduces the amount of needless work created and raises the quality of contributions that do make use of LLMs.Finally, these new contributor expectations are just our current answer to the new challenges posed by LLMs. Given their rapid progress, it is quite likely that we’ll need to revisit our stance soon. We’ll address that situation when the time comes. Contributions via GitHub PRs or from individuals who have 0 landed CLs in the previous six month window.]]></content:encoded></item><item><title>Stable ABI for Free-Threaded Builds</title><link>https://blog.python.org/2026/12/abi3t/</link><author>Petr Viktorin</author><category>dev</category><pubDate>Mon, 14 Dec 2026 00:00:00 +0000</pubDate><source url="https://blog.python.org/">Python official news</source><content:encoded><![CDATA[]]></content:encoded></item><item><title>Kueue Now Works with Karpenter: Capacity-Aware Admission with CapacityBuffers</title><link>https://kubernetes.io/blog/2026/12/08/kueue-karpenter-capacitybuffers/</link><author></author><category>dev</category><pubDate>Tue, 8 Dec 2026 18:00:00 +0000</pubDate><source url="https://kubernetes.io/">Kubernetes Blog</source><content:encoded><![CDATA[Many teams run batch and AI/ML workloads on clusters that grow and shrink with demand.
 Kueue decides when those workloads can start,
 and an autoscaler such as Karpenter adds the nodes they need.
 Until now, Kueue could admit a job before Karpenter had the nodes for it, because Kueue had no way to ask Karpenter for capacity and wait until it was ready.Kueue v0.21 adds a CapacityBuffer admission check, an alpha feature that closes this gap.
@@ -108,6 +684,4 @@ don't use it outside a local test cluster., . Each pod starts  busy loops on the
 worker node: After each change, wait for the rollout to finish,
 then about 60 seconds more, before reading  and the Summary API
 command from earlier, using  as the node name.To get the averaged pressure for a run:This prints the mean of 12  readings taken about 10 seconds apart,
-the method used for the results above.For run C, read the throttling counters with:]]></content:encoded></item><item><title>Announcing Rust 1.100.1</title><link>https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/</link><author>The Rust Release Team</author><category>dev</category><pubDate>Fri, 27 Nov 2026 00:00:00 +0000</pubDate><source url="https://blog.rust-lang.org/">Rust Blog</source><content:encoded><![CDATA[The Rust team has published a new point release of Rust, 1.100.1. Rust is a programming language that is empowering everyone to build reliable and efficient software.If you have a previous version of Rust installed via rustup, getting Rust 1.100.1 is as easy as:If you don't have it already, you can get  from the appropriate page on our website.If you'd like to help us out by testing future releases, you might consider updating locally to use the beta channel () or the nightly channel (). Please report any bugs you might come across!We reverted a change to the unstable  version of  in Rust 1.100.0,
-which cannot actually be used by stable code, but accidentally prevented some types
-with valid  impls from being seen as actually implementing .Many people came together to create Rust 1.100.1. We couldn't have done it without all of you. Thanks!]]></content:encoded></item></channel></rss>
+the method used for the results above.For run C, read the throttling counters with:]]></content:encoded></item></channel></rss>
